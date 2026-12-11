@@ -2,7 +2,7 @@ package uk.gov.companieshouse.registeredemailaddressapi.integration;
 
 import static org.mockito.BDDMockito.given;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
@@ -43,7 +43,7 @@ class EligibilityControllerEmailMockingIntegrationTest {
                 .header("X-Request-Id", "123456")
                 .header("ERIC-Authorised-Token-Permissions", "company_number="+companyNumber+" company_rea=update"))
                 .andExpect(status().isOk())
-                .andExpect(content().json("{\"eligibility_status_code\":\"COMPANY_VALID_FOR_SERVICE\"}"));
+                .andExpect(jsonPath("$.eligibility_status_code").value("COMPANY_VALID_FOR_SERVICE"));
     }
 
     @Test
@@ -58,7 +58,7 @@ class EligibilityControllerEmailMockingIntegrationTest {
                 .header("X-Request-Id", "123456")
                 .header("ERIC-Authorised-Token-Permissions", "company_number="+companyNumber+" company_rea=update"))
                 .andExpect(status().isBadRequest())
-                .andExpect(content().json("{\"errors\":[\"Invalid company number\"]}"));
+                .andExpect(jsonPath("$.errors").value("Invalid company number"));
     }
 
 }
