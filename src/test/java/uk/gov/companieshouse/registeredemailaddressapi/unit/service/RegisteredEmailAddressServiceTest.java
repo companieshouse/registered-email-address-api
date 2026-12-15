@@ -5,7 +5,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -18,15 +17,14 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
-
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.function.Executable;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
 import uk.gov.companieshouse.api.model.transaction.Resource;
 import uk.gov.companieshouse.api.model.transaction.Transaction;
 import uk.gov.companieshouse.api.model.validationstatus.ValidationStatusResponse;
@@ -46,13 +44,13 @@ import uk.gov.companieshouse.registeredemailaddressapi.model.dto.RegisteredEmail
 import uk.gov.companieshouse.registeredemailaddressapi.model.dto.RegisteredEmailAddressResponseData;
 import uk.gov.companieshouse.registeredemailaddressapi.repository.RegisteredEmailAddressRepository;
 import uk.gov.companieshouse.registeredemailaddressapi.service.EligibilityService;
-import uk.gov.companieshouse.registeredemailaddressapi.service.PrivateDataRetrievalService;
 import uk.gov.companieshouse.registeredemailaddressapi.service.RegisteredEmailAddressService;
 import uk.gov.companieshouse.registeredemailaddressapi.service.TransactionService;
 import uk.gov.companieshouse.registeredemailaddressapi.service.ValidationService;
 
 @ExtendWith(MockitoExtension.class)
 class RegisteredEmailAddressServiceTest {
+
     private static final String COMPANY_NUMBER = "12345678";
 
     private static final String REQUEST_ID = UUID.randomUUID().toString();
@@ -75,9 +73,6 @@ class RegisteredEmailAddressServiceTest {
     @Mock
     private EligibilityService eligibilityService;
 
-    @Mock
-    private PrivateDataRetrievalService privateDataRetrievalService;
-
     @InjectMocks
     private RegisteredEmailAddressService registeredEmailAddressService;
 
@@ -85,7 +80,8 @@ class RegisteredEmailAddressServiceTest {
     private ArgumentCaptor<Transaction> transactionApiCaptor;
 
     @Test
-    void testCreateRegisteredEmailAddressIsSuccessful() throws ServiceException, SubmissionAlreadyExistsException, CompanyNotFoundException, EligibilityException, InvalidEmailAddressException {
+    void testCreateRegisteredEmailAddressIsSuccessful()
+            throws ServiceException, SubmissionAlreadyExistsException, CompanyNotFoundException, EligibilityException, InvalidEmailAddressException {
         // GIVEN
 
         Transaction transaction = buildTransaction();
@@ -126,7 +122,8 @@ class RegisteredEmailAddressServiceTest {
     }
 
     @Test
-    void testCreateRegisteredEmailAddressFailsTransactionAlreadyHasEmailAddress() throws ServiceException, CompanyNotFoundException, EligibilityException {
+    void testCreateRegisteredEmailAddressFailsTransactionAlreadyHasEmailAddress()
+            throws ServiceException, CompanyNotFoundException, EligibilityException {
         // GIVEN
 
         Transaction transaction = buildTransaction();
@@ -138,29 +135,28 @@ class RegisteredEmailAddressServiceTest {
 
         RegisteredEmailAddressDTO registeredEmailAddressDTO = buildRegisteredEmailAddressDTO();
 
-        // WHEN
-
         when(eligibilityService.checkCompanyEligibility(transaction.getCompanyNumber())).thenReturn(true);
 
-        try {
-            registeredEmailAddressService.createRegisteredEmailAddress(transaction,
-                    registeredEmailAddressDTO,
-                    REQUEST_ID,
-                    USER_ID);
-            fail();
-        } catch (Exception e) {
-            // THEN
+        // WHEN
 
-            assertEquals(SubmissionAlreadyExistsException.class, e.getClass());
-            assertEquals(e.getMessage(),
-                    String.format("Transaction id: %s has an existing Registered Email Address submission",
-                            TRANSACTION_ID));
-        }
+        Executable actual = () -> registeredEmailAddressService.createRegisteredEmailAddress(transaction,
+                registeredEmailAddressDTO,
+                REQUEST_ID,
+                USER_ID);
+
+        // THEN
+
+        Exception exception = assertThrows(Exception.class, actual);
+        assertEquals(SubmissionAlreadyExistsException.class, exception.getClass());
+        assertEquals(exception.getMessage(),
+                String.format("Transaction id: %s has an existing Registered Email Address submission",
+                        TRANSACTION_ID));
 
     }
 
     @Test
-    void testCreateRegisteredEmailAddressFailsCompanyNotElegibleForService() throws ServiceException, CompanyNotFoundException, EligibilityException {
+    void testCreateRegisteredEmailAddressFailsCompanyNotElegibleForService()
+            throws ServiceException, CompanyNotFoundException, EligibilityException {
         // GIVEN
 
         Transaction transaction = buildTransaction();
@@ -169,18 +165,19 @@ class RegisteredEmailAddressServiceTest {
 
         String message = String.format("Company Type validation Should Use failed for: %s", transaction.getCompanyNumber());
 
+        when(eligibilityService.checkCompanyEligibility(transaction.getCompanyNumber())).thenThrow(
+                new EligibilityException(EligibilityStatusCode.INVALID_COMPANY_TYPE, message));
+
         // WHEN
 
-        when(eligibilityService.checkCompanyEligibility(transaction.getCompanyNumber())).thenThrow(new EligibilityException(EligibilityStatusCode.INVALID_COMPANY_TYPE, message));
+        Executable actual = () -> registeredEmailAddressService.createRegisteredEmailAddress(transaction,
+                registeredEmailAddressDTO,
+                REQUEST_ID,
+                USER_ID);
 
         // THEN
 
-        Exception exception = assertThrows(EligibilityException.class, () -> {
-            registeredEmailAddressService.createRegisteredEmailAddress(transaction,
-                    registeredEmailAddressDTO,
-                    REQUEST_ID,
-                    USER_ID);
-        });
+        Exception exception = assertThrows(EligibilityException.class, actual);
 
         String expectedMessage = String.format("Transaction id: %s; %s", transaction.getId(), message);
 
@@ -188,29 +185,32 @@ class RegisteredEmailAddressServiceTest {
     }
 
     @Test
-    void testCreateRegisteredEmailAddressFailsCompanyNotFound() throws ServiceException, CompanyNotFoundException, EligibilityException {
+    void testCreateRegisteredEmailAddressFailsCompanyNotFound()
+            throws ServiceException, CompanyNotFoundException, EligibilityException {
         // GIVEN
 
         Transaction transaction = buildTransaction();
 
         RegisteredEmailAddressDTO registeredEmailAddressDTO = buildRegisteredEmailAddressDTO();
 
+        when(eligibilityService.checkCompanyEligibility(transaction.getCompanyNumber())).thenThrow(
+                CompanyNotFoundException.class);
+
         // WHEN
 
-        when(eligibilityService.checkCompanyEligibility(transaction.getCompanyNumber())).thenThrow(CompanyNotFoundException.class);
+        Executable actual = () -> registeredEmailAddressService.createRegisteredEmailAddress(transaction,
+                registeredEmailAddressDTO,
+                REQUEST_ID,
+                USER_ID);
 
         // THEN
 
-        assertThrows(CompanyNotFoundException.class, () -> {
-            registeredEmailAddressService.createRegisteredEmailAddress(transaction,
-                    registeredEmailAddressDTO,
-                    REQUEST_ID,
-                    USER_ID);
-        });
+        assertThrows(CompanyNotFoundException.class, actual);
     }
 
     @Test
-    void testUpdateRegisteredEmailAddressIsSuccessful() throws ServiceException, NotFoundException, TransactionNotOpenException, CompanyNotFoundException, EligibilityException, InvalidEmailAddressException {
+    void testUpdateRegisteredEmailAddressIsSuccessful()
+            throws ServiceException, NotFoundException, TransactionNotOpenException, CompanyNotFoundException, EligibilityException, InvalidEmailAddressException {
         // GIVEN
 
         Transaction transaction = buildTransaction();
@@ -252,37 +252,32 @@ class RegisteredEmailAddressServiceTest {
         Transaction transaction = buildTransaction();
         transaction.setStatus(CLOSED);
 
-        try {
-            registeredEmailAddressService.updateRegisteredEmailAddress(transaction,
-                    buildRegisteredEmailAddressDTO(),
-                    REQUEST_ID,
-                    USER_ID);
-            fail();
-        } catch (Exception e) {
-            assertEquals(TransactionNotOpenException.class, e.getClass());
-            assertEquals(e.getMessage(),
-                    format("Transaction %s can only be edited when status is %s ",
-                            transaction.getId(), OPEN));
-        }
+        Executable actual = () -> registeredEmailAddressService.updateRegisteredEmailAddress(transaction,
+                buildRegisteredEmailAddressDTO(),
+                REQUEST_ID,
+                USER_ID);
+        Exception exception = assertThrows(Exception.class, actual);
+        assertEquals(TransactionNotOpenException.class, exception.getClass());
+        assertEquals(exception.getMessage(),
+                format("Transaction %s can only be edited when status is %s ",
+                        transaction.getId(), OPEN));
     }
 
     @Test
     void testUpdateRegisteredEmailAddressFailsInvalidTransaction() {
         Transaction transaction = new Transaction();
-        try {
-            registeredEmailAddressService.updateRegisteredEmailAddress(transaction,
-                    buildRegisteredEmailAddressDTO(),
-                    REQUEST_ID,
-                    USER_ID);
-            fail();
-        } catch (Exception e) {
-            assertEquals(ServiceException.class, e.getClass());
-            assertEquals(e.getMessage(), format("Transaction %s invalid", "null"));
-        }
+        Executable actual = () -> registeredEmailAddressService.updateRegisteredEmailAddress(transaction,
+                buildRegisteredEmailAddressDTO(),
+                REQUEST_ID,
+                USER_ID);
+        Exception exception = assertThrows(Exception.class, actual);
+        assertEquals(ServiceException.class, exception.getClass());
+        assertEquals(exception.getMessage(), format("Transaction %s invalid", "null"));
     }
 
     @Test
-    void testUpdateRegisteredEmailAddressFailsCompanyNotElegibleForService() throws ServiceException, CompanyNotFoundException, EligibilityException {
+    void testUpdateRegisteredEmailAddressFailsCompanyNotElegibleForService()
+            throws ServiceException, CompanyNotFoundException, EligibilityException {
         // GIVEN
 
         Transaction transaction = new Transaction();
@@ -291,18 +286,19 @@ class RegisteredEmailAddressServiceTest {
 
         String message = String.format("Company Type validation Should Use failed for: %s", transaction.getCompanyNumber());
 
+        when(eligibilityService.checkCompanyEligibility(transaction.getCompanyNumber())).thenThrow(
+                new EligibilityException(EligibilityStatusCode.INVALID_COMPANY_TYPE, message));
+
         // WHEN
 
-        when(eligibilityService.checkCompanyEligibility(transaction.getCompanyNumber())).thenThrow(new EligibilityException(EligibilityStatusCode.INVALID_COMPANY_TYPE, message));
+        Executable actual = () -> registeredEmailAddressService.updateRegisteredEmailAddress(transaction,
+                buildRegisteredEmailAddressDTO(),
+                REQUEST_ID,
+                USER_ID);
 
         // THEN
 
-        Exception exception = assertThrows(EligibilityException.class, () -> {
-            registeredEmailAddressService.updateRegisteredEmailAddress(transaction,
-                    buildRegisteredEmailAddressDTO(),
-                    REQUEST_ID,
-                    USER_ID);
-        });
+        Exception exception = assertThrows(EligibilityException.class, actual);
 
         String expectedMessage = String.format("Transaction id: %s; %s", transaction.getId(), message);
 
@@ -310,25 +306,26 @@ class RegisteredEmailAddressServiceTest {
     }
 
     @Test
-    void testUpdateRegisteredEmailAddressFailsCompanyNotFound() throws ServiceException, CompanyNotFoundException, EligibilityException {
+    void testUpdateRegisteredEmailAddressFailsCompanyNotFound()
+            throws ServiceException, CompanyNotFoundException, EligibilityException {
         // GIVEN
 
         Transaction transaction = new Transaction();
         transaction.setId(TRANSACTION_ID);
         transaction.setStatus(OPEN);
 
-        // WHEN
+        when(eligibilityService.checkCompanyEligibility(transaction.getCompanyNumber())).thenThrow(
+                CompanyNotFoundException.class);
 
-        when(eligibilityService.checkCompanyEligibility(transaction.getCompanyNumber())).thenThrow(CompanyNotFoundException.class);
+        // WHEN
+        Executable actual = () -> registeredEmailAddressService.updateRegisteredEmailAddress(transaction,
+                buildRegisteredEmailAddressDTO(),
+                REQUEST_ID,
+                USER_ID);
 
         // THEN
 
-        assertThrows(CompanyNotFoundException.class, () -> {
-            registeredEmailAddressService.updateRegisteredEmailAddress(transaction,
-                    buildRegisteredEmailAddressDTO(),
-                    REQUEST_ID,
-                    USER_ID);
-        });
+        assertThrows(CompanyNotFoundException.class, actual);
     }
 
     @Test
@@ -359,16 +356,10 @@ class RegisteredEmailAddressServiceTest {
         when(registeredEmailAddressRepository.findByTransactionId(TRANSACTION_ID))
                 .thenThrow(new NullPointerException());
 
-        try {
-            registeredEmailAddressService
-                    .getValidationStatus(TRANSACTION_ID, REQUEST_ID);
-            fail();
-        } catch (Exception e) {
-            assertEquals(NotFoundException.class, e.getClass());
-            assertEquals(String.format("Registered Email Address for TransactionId : %s Not Found", TRANSACTION_ID),
-                    e.getMessage());
-
-        }
+        Executable actual = () -> registeredEmailAddressService.getValidationStatus(TRANSACTION_ID, REQUEST_ID);
+        Exception ex = assertThrows(Exception.class, actual);
+        assertEquals(NotFoundException.class, ex.getClass());
+        assertEquals(String.format("Registered Email Address for TransactionId : %s Not Found", TRANSACTION_ID), ex.getMessage());
 
         verify(registeredEmailAddressRepository, times(1)).findByTransactionId(TRANSACTION_ID);
         verify(validationService, times(0)).validateRegisteredEmailAddress(any(), any());
@@ -386,7 +377,6 @@ class RegisteredEmailAddressServiceTest {
                 .thenReturn(registeredEmailAddressDAO);
         when(registeredEmailAddressMapper.daoToDto(any())).thenReturn(registeredEmailAddressResponseDTO);
 
-
         RegisteredEmailAddressResponseDTO response = registeredEmailAddressService
                 .getRegisteredEmailAddress(TRANSACTION_ID, REQUEST_ID);
 
@@ -400,13 +390,10 @@ class RegisteredEmailAddressServiceTest {
         when(registeredEmailAddressRepository.findByTransactionId(TRANSACTION_ID))
                 .thenReturn(null);
 
-        try {
-            registeredEmailAddressService.getRegisteredEmailAddress(TRANSACTION_ID, REQUEST_ID);
-            fail();
-        } catch (Exception e) {
-            assertEquals(NotFoundException.class, e.getClass());
-            assertEquals(format("Registered Email Address for TransactionId : %s Not Found", TRANSACTION_ID), e.getMessage());
-        }
+        Executable actual = () -> registeredEmailAddressService.getRegisteredEmailAddress(TRANSACTION_ID, REQUEST_ID);
+        Exception exception = assertThrows(Exception.class, actual);
+        assertEquals(NotFoundException.class, exception.getClass());
+        assertEquals(format("Registered Email Address for TransactionId : %s Not Found", TRANSACTION_ID), exception.getMessage());
 
         verify(registeredEmailAddressRepository, times(1)).findByTransactionId(TRANSACTION_ID);
     }

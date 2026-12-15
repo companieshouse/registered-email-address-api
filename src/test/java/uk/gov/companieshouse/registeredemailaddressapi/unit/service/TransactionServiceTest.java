@@ -1,5 +1,11 @@
 package uk.gov.companieshouse.registeredemailaddressapi.unit.service;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.when;
+
+import java.io.IOException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -18,11 +24,6 @@ import uk.gov.companieshouse.api.model.transaction.Transaction;
 import uk.gov.companieshouse.registeredemailaddressapi.client.ApiClientService;
 import uk.gov.companieshouse.registeredemailaddressapi.exception.ServiceException;
 import uk.gov.companieshouse.registeredemailaddressapi.service.TransactionService;
-
-import java.io.IOException;
-
-import static org.junit.jupiter.api.Assertions.*;
-import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class TransactionServiceTest {
@@ -86,9 +87,8 @@ class TransactionServiceTest {
         when(transactionsResourceHandler.get(TRANSACTIONS_URL + TRANSACTION_ID)).thenReturn(transactionsGet);
         when(transactionsGet.execute()).thenThrow(new URIValidationException("ERROR"));
 
-        assertThrows(ServiceException.class, () -> {
-            transactionService.getTransaction(TRANSACTION_ID, PASSTHROUGH_HEADER, LOGGING_CONTEXT);
-        });
+        assertThrows(ServiceException.class,
+                () -> transactionService.getTransaction(TRANSACTION_ID, PASSTHROUGH_HEADER, LOGGING_CONTEXT));
     }
 
     @Test
@@ -98,9 +98,8 @@ class TransactionServiceTest {
         when(transactionsResourceHandler.get(TRANSACTIONS_URL + TRANSACTION_ID)).thenReturn(transactionsGet);
         when(transactionsGet.execute()).thenThrow(ApiErrorResponseException.fromIOException(new IOException("ERROR")));
 
-        assertThrows(ServiceException.class, () -> {
-            transactionService.getTransaction(TRANSACTION_ID, PASSTHROUGH_HEADER, LOGGING_CONTEXT);
-        });
+        assertThrows(ServiceException.class,
+                () -> transactionService.getTransaction(TRANSACTION_ID, PASSTHROUGH_HEADER, LOGGING_CONTEXT));
     }
 
     @Test
@@ -110,46 +109,42 @@ class TransactionServiceTest {
 
         when(apiClientService.getInternalApiClient()).thenReturn(internalApiClient);
         when(internalApiClient.privateTransaction()).thenReturn(privateTransactionResourceHandler);
-        when(privateTransactionResourceHandler.patch(PRIVATE_TRANSACTIONS_URL + TRANSACTION_ID, transaction)).thenReturn(privateTransactionPatch);
+        when(privateTransactionResourceHandler.patch(PRIVATE_TRANSACTIONS_URL + TRANSACTION_ID, transaction)).thenReturn(
+                privateTransactionPatch);
         when(privateTransactionPatch.execute()).thenReturn(apiPatchResponse);
         when(apiPatchResponse.getStatusCode()).thenReturn(204);
 
-        try {
-            transactionService.updateTransaction(transaction, LOGGING_CONTEXT);
-        } catch (Exception e) {
-            e.printStackTrace();
-            fail("Should not throw exception");
-        }
+        assertDoesNotThrow(() -> transactionService.updateTransaction(transaction, LOGGING_CONTEXT));
     }
 
     @Test
-    void testServiceExceptionThrownWhenTransactionSdkDoesNotReturn204StatusDuringPatch() throws IOException, URIValidationException {
+    void testServiceExceptionThrownWhenTransactionSdkDoesNotReturn204StatusDuringPatch()
+            throws IOException, URIValidationException {
         Transaction transaction = new Transaction();
         transaction.setId(TRANSACTION_ID);
 
         when(apiClientService.getInternalApiClient()).thenReturn(internalApiClient);
         when(internalApiClient.privateTransaction()).thenReturn(privateTransactionResourceHandler);
-        when(privateTransactionResourceHandler.patch(PRIVATE_TRANSACTIONS_URL + TRANSACTION_ID, transaction)).thenReturn(privateTransactionPatch);
+        when(privateTransactionResourceHandler.patch(PRIVATE_TRANSACTIONS_URL + TRANSACTION_ID, transaction)).thenReturn(
+                privateTransactionPatch);
         when(privateTransactionPatch.execute()).thenReturn(apiPatchResponse);
         when(apiPatchResponse.getStatusCode()).thenReturn(401);
 
-        assertThrows(ServiceException.class, () -> {
-            transactionService.updateTransaction(transaction, LOGGING_CONTEXT);
-        });
+        assertThrows(ServiceException.class, () -> transactionService.updateTransaction(transaction, LOGGING_CONTEXT));
     }
 
     @Test
-    void testServiceExceptionThrownWhenTransactionSdkThrowsURIValidationExceptionDuringPatch() throws IOException, URIValidationException {
+    void testServiceExceptionThrownWhenTransactionSdkThrowsURIValidationExceptionDuringPatch()
+            throws IOException, URIValidationException {
         Transaction transaction = new Transaction();
         transaction.setId(TRANSACTION_ID);
 
         when(apiClientService.getInternalApiClient()).thenReturn(internalApiClient);
         when(internalApiClient.privateTransaction()).thenReturn(privateTransactionResourceHandler);
-        when(privateTransactionResourceHandler.patch(PRIVATE_TRANSACTIONS_URL + TRANSACTION_ID, transaction)).thenReturn(privateTransactionPatch);
+        when(privateTransactionResourceHandler.patch(PRIVATE_TRANSACTIONS_URL + TRANSACTION_ID, transaction)).thenReturn(
+                privateTransactionPatch);
         when(privateTransactionPatch.execute()).thenThrow(ApiErrorResponseException.fromIOException(new IOException("ERROR")));
 
-        assertThrows(ServiceException.class, () -> {
-            transactionService.updateTransaction(transaction, LOGGING_CONTEXT);
-        });
+        assertThrows(ServiceException.class, () -> transactionService.updateTransaction(transaction, LOGGING_CONTEXT));
     }
 }
